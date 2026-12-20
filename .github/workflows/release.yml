@@ -16,17 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ windows-2019 ]
+        os: [ windows-2022 ]
         # arch: [ x86, x64 ]
         arch: [ x64 ]
     name: Windows (MSVC ${{ matrix.arch }})
     steps:
-    - uses: actions/checkout@v6
-    - name: Setup Developer Command Prompt
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: ${{ matrix.arch }}
-    - name: Get the version (Mmm)
+    - uses: actions/checkout@v7
+    - name: Get the version
       shell: bash
       run: |
         export UVT_VERS=$(grep "UVTVERS" 'libnfsviv.h' | sed -n "s/^.*UVTVERS \"\s*\(\S*\)\".*$/\1/p")
@@ -43,15 +39,15 @@ jobs:
 
         echo "version=${UVT_VERS_NODOT}" >> "$GITHUB_ENV"
     - name: Compile
+      shell: cmd
       run: |
+        for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VSPATH=%%i
+        call "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
         cl.exe /utf-8 /O2 /TC unvivtool.c /Fe:unvivtool_${{ matrix.arch }}.exe
         dir
     - name: Package
       shell: bash
       run: |
-        # Uploading zip artifact to Github Actions creates a nested zip at this time. Hence...
-        # Create and upload a folder as artifact
-
         mkdir "${{ env.DEST }}${{ env.version }}_cli_win32"
         mkdir "${{ env.DEST }}${{ env.version }}_cli_win32/include"
         ls -lga
@@ -69,7 +65,7 @@ jobs:
 
         ls -lga "${{ env.DEST }}${{ env.version }}_cli_win32"
     - name: Store executable
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       with:
         name: "${{ env.DEST }}${{ env.version }}_cli_win32"
         path: "${{ env.DEST }}${{ env.version }}_cli_win32"
