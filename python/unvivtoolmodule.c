@@ -80,6 +80,16 @@ char *__UVT_PyBytes_StringAsCString(PyObject * const src, const int minsz)
 
 /* data analysis ---------------------------------------------------------------------------------------------------- */
 
+static
+int dict_set_steal(PyObject *dict, const char *key, PyObject *val)
+{
+  if (!val)
+    return -1;
+  int rc = PyDict_SetItemString(dict, key, val);
+  Py_DECREF(val);
+  return rc;
+}
+
 /* Returns Python dictionary with UVT_Directory and list of valid or all filenames. */
 static
 PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
@@ -153,10 +163,25 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     }
 
     const char *fmt_s = (LIBNFSVIV_IsPrintString(vd.format, 4) == 4) ? vd.format : NULL;
-    PyObject *fmt_ = fmt_s ? PyUnicode_FromStringAndSize(fmt_s, 4) : Py_NewRef(Py_None);
-    if (0 == PyDict_SetItemString(retv_obj, "format", fmt_))
+    PyObject *fmt_ = NULL;
+    if (fmt_s)
+    {
+      fmt_ = PyUnicode_FromStringAndSize(fmt_s, 4);
+    }
+    else
+    {
+#if 0
+      /* not in cp39 stable abi */
+      fmt_ = Py_NewRef(Py_None);
+#else
+      Py_INCREF(Py_None);
+      fmt_ = Py_None;
+#endif
+    }
+    if (!!fmt_ && 0 >= PyDict_SetItemString(retv_obj, "format", fmt_))
       return retv_obj;
 
+    Py_DECREF(fmt_);
     Py_XDECREF(retv_obj);
     retv_obj = NULL;
     PyErr_SetString(PyExc_Exception, "Cannot get format");
@@ -229,13 +254,21 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     }
     for (int i = 0; i < list_len; i++)  /* do nothing for list of length zero */
     {
-      PyObject *item_;
+      PyObject *item_ = NULL;
       if (!opt.filenameshex)
       {
         if (LIBNFSVIV_IsPrintString(filelist[i], vd.buffer[i].e_fname_len_) == vd.buffer[i].e_fname_len_)
           item_ = PyUnicode_FromStringAndSize(filelist[i], vd.buffer[i].e_fname_len_);
         else
+#if 0
+          /* not in cp39 stable abi */
           item_ = Py_NewRef(Py_None);
+#else
+        {
+          Py_INCREF(Py_None);
+          item_ = Py_None;
+        }
+#endif
       }
       else  /* filenames as hex */
       {
@@ -244,11 +277,20 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
 
       if (!item_)
       {
-        PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
+        if (!PyErr_Occurred())
+        {
+          PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
+        }
         retv = 0;
         break;
       }
-      PyList_SetItem(list_, i, item_);
+
+      if (PyList_SetItem(list_, i, item_) < 0)
+      {
+        PyErr_SetString(PyExc_MemoryError, "Cannot set item");
+        retv = 0;
+        break;
+      }
     }  /* for i */
 
     retv &= 0 == PyDict_SetItemString(retv_obj, "files", list_);
@@ -303,13 +345,15 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     break;
   }  /* for (;;) */
 
+goto done:
   free(filelist);
   LIBNFSVIV_UVT_DirectoryRelease(&vd);
   free(viv_name);
   if (!retv)
   {
-    Py_XDECREF(retv_obj);
     Py_XDECREF(list_);
+    list_ = NULL;
+    Py_XDECREF(retv_obj);
     retv_obj = NULL;
   }
 
