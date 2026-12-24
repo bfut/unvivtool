@@ -30,12 +30,6 @@
 #define STRINGIFY(x) #x
 #define MACRO_STRINGIFY(x) STRINGIFY(x)
 
-#ifdef PYMEM_MALLOC
-#define malloc PyMem_Malloc
-#define realloc PyMem_Realloc
-#define free PyMem_Free
-#endif
-
 #define SCL_PY_PRINTF  /* native printf */
 #include "../include/SCL/sclpython.h"
 
@@ -674,8 +668,31 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
     /* Get str|integer argument */
     if (PyUnicode_CheckExact(request_entry_obj))
     {
+#if 0
+      /* PyUnicode_AsUTF8AndSize() entered Py_LIMITED_API >= 0x030A0000 (3.10) */
       Py_ssize_t len;
       const char *p = PyUnicode_AsUTF8AndSize(request_entry_obj, &len);
+      if (!p)
+      {
+        PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
+        return NULL;
+      }
+#else
+      PyObject *utf8_bytes = PyUnicode_AsUTF8String(request_entry_obj);
+      if (!utf8_bytes)
+      {
+        PyErr_SetString(PyExc_MemoryError, "Cannot get string");
+        return NULL;
+      }
+      char *p = NULL;
+      Py_ssize_t len = 0;
+      if (PyBytes_AsStringAndSize(utf8_bytes, &p, &len) < 0)
+      {
+        PyErr_SetString(PyExc_MemoryError, "Cannot get string");
+        Py_DECREF(utf8_bytes);
+        return NULL;
+      }
+#endif
       request_file_name = (char *)calloc(LIBNFSVIV_clamp(UVT_PY_MaxPathLen, 1, len + 1) * sizeof(*request_file_name), 1);
       if (!request_file_name)
       {

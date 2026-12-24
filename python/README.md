@@ -9,7 +9,7 @@ The decoder performs a single pass buffered read of the archive header only; con
 A ready to use decoder/encoder script can be found here: [https://github.com/bfut/unvivtool/blob/main/scripts/unvivtool_script.py](https://github.com/bfut/unvivtool/blob/main/scripts/unvivtool_script.py)
 
 ## Installation
-Requires Python 3.10+
+Requires Python 3.9+
 ```
 python -m pip install -U unvivtool
 ```
