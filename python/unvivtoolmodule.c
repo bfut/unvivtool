@@ -199,35 +199,36 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
   fflush(0);
 #endif
 
-  if (retv == 1)
+  if (retv != 1)  goto done_get_info;
+
+  filelist = LIBNFSVIV_VivDirectoryToFileList(&vd, viv_name, opt_invalidentries);
+  if (!filelist)
   {
-    filelist = LIBNFSVIV_VivDirectoryToFileList(&vd, viv_name, opt_invalidentries);
-    if (!filelist)
-    {
-      PyErr_SetString(PyExc_Exception, "Cannot get filelist");
-      retv = 0;
-    }
+    PyErr_SetString(PyExc_Exception, "Cannot get filelist");
+    retv = 0;
+    goto done_get_info;
   }
 
-  for (;retv == 1;)
+  /* Create dictionary object */
   {
-    /* Create dictionary object */
     retv_obj = PyDict_New();
     if (!retv_obj)
     {
       PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
       retv = 0;
-      break;
+      goto done_get_info;
     }
+
     const char *fmt_s = LIBNFSVIV_GetVivVersionString(LIBNFSVIV_GetVivVersion_FromBuf(vd.format));  /* invalid format is handled above */
     PyObject *fmt_ = fmt_s ? PyUnicode_FromString(fmt_s) : NULL;
     if (!fmt_s || !fmt_)
     {
+      Py_XDECREF(fmt_);
       PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
       retv = 0;
-      Py_XDECREF(fmt_);
-      break;
+      goto done_get_info;
     }
+
     retv &= 0 == dict_set_steal(retv_obj, "format", fmt_);
     retv &= 0 == dict_set_steal(retv_obj, "__state", Py_BuildValue("b", vd.__padding[0] & 0xE));
     retv &= 0 == dict_set_steal(retv_obj, "alignfofs", Py_BuildValue("i", LIBNFSVIV_GetBitIndex(vd.__padding[0] >> 4)));
@@ -236,13 +237,12 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     retv &= 0 == dict_set_steal(retv_obj, "count_dir_entries_true", Py_BuildValue("i", vd.num_direntries_true));
     retv &= 0 == dict_set_steal(retv_obj, "header_size", Py_BuildValue("i", vd.header_size));
     retv &= 0 == dict_set_steal(retv_obj, "header_size_true", Py_BuildValue("i", vd.viv_hdr_size_true));
-    break;
+
+    if (retv != 1)  goto done_get_info;
   }
 
-  for (;retv == 1;)
+  /* Create list object, add to dictionary object */
   {
-    /* Create list object, add to dictionary object */
-
     /* From (filelist != NULL) follows (sz > 0), per LIBNFSVIV_VivDirectoryToFileList() */
     int list_len = 0;
     while (filelist[list_len])
@@ -253,8 +253,9 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     {
       PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
       retv = 0;
-      break;
+      goto done_get_info;
     }
+
     for (int i = 0; i < list_len; i++)  /* do nothing for list of length zero */
     {
       PyObject *item_ = NULL;
@@ -280,79 +281,88 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
 
       if (!item_)
       {
-        if (!PyErr_Occurred())
-        {
-          PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
-        }
+        if (!PyErr_Occurred())  PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
         retv = 0;
-        break;
+        goto done_get_info;
       }
 
       if (PyList_SetItem(list_, i, item_) < 0)
       {
         PyErr_SetString(PyExc_MemoryError, "Cannot set item");
         retv = 0;
-        break;
+        goto done_get_info;
       }
     }  /* for i */
 
-    retv &= 0 == dict_set_steal(retv_obj, "files", list_);
-
+    if (dict_set_steal(retv_obj, "files", list_) < 0)
     {
-      PyObject *list_offset = PyList_New(list_len);
-      PyObject *list_filesize = PyList_New(list_len);
-      PyObject *list_fn_len_ = PyList_New(list_len);
-      PyObject *list_fn_ofs_ = PyList_New(list_len);
-      PyObject *list_validity = PyList_New(list_len);
-      if (!list_offset || !list_filesize || !list_fn_len_ || !list_fn_ofs_ || !list_validity)
-      {
-        PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
-        retv = 0;
-      }
-      for (int i = 0; i < list_len && (retv); i++)
-      {
-        PyObject *tmp1 = Py_BuildValue("i", vd.buffer[i].e_offset);
-        PyObject *tmp2 = Py_BuildValue("i", vd.buffer[i].e_filesize);
-        PyObject *tmp3 = Py_BuildValue("i", vd.buffer[i].e_fname_len_);
-        PyObject *tmp4 = Py_BuildValue("i", vd.buffer[i].e_fname_ofs_);
-        PyObject *tmp5 = Py_BuildValue("i", SCL_BITMAP_IsSet(vd.bitmap, i));
-        if (!tmp1 || !tmp2 || !tmp3 || !tmp4 || !tmp5)
-        {
-          Py_XDECREF(tmp1);
-          Py_XDECREF(tmp2);
-          Py_XDECREF(tmp3);
-          Py_XDECREF(tmp4);
-          Py_XDECREF(tmp5);
-          PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
-          retv = 0;
-          break;
-        }
-        retv &= 0 == PyList_SetItem(list_offset, i, tmp1);
-        retv &= 0 == PyList_SetItem(list_filesize, i, tmp2);
-        retv &= 0 == PyList_SetItem(list_fn_len_, i, tmp3);
-        retv &= 0 == PyList_SetItem(list_fn_ofs_, i, tmp4);
-        retv &= 0 == PyList_SetItem(list_validity, i, tmp5);
-      }  /* for i */
-      retv &= 0 == dict_set_steal(retv_obj, "files_offsets", list_offset);
-      retv &= 0 == dict_set_steal(retv_obj, "files_sizes", list_filesize);
-      retv &= 0 == dict_set_steal(retv_obj, "files_fn_lens", list_fn_len_);
-      retv &= 0 == dict_set_steal(retv_obj, "files_fn_ofs", list_fn_ofs_);
-      retv &= 0 == dict_set_steal(retv_obj, "validity", list_validity);
-      /* DEPRECATED, available through unvivtool 3.49 */
-      if (retv)
-      {
-        Py_INCREF(list_validity);
-        retv &= 0 == dict_set_steal(retv_obj, "bitmap", list_validity);
-      }
-      if (retv)
-      {
-        Py_INCREF(list_validity);
-        retv &= 0 == dict_set_steal(retv_obj, "validity_bitmap", list_validity);
-      }
+      list_ = NULL;  /* stolen/decref'd by dict_set_steal */
+      retv = 0;
+      goto done_get_info;
+    }
+    list_ = NULL;
+
+    PyObject *list_offset = PyList_New(list_len);
+    PyObject *list_filesize = PyList_New(list_len);
+    PyObject *list_fn_len_ = PyList_New(list_len);
+    PyObject *list_fn_ofs_ = PyList_New(list_len);
+    PyObject *list_validity = PyList_New(list_len);
+    if (!list_offset || !list_filesize || !list_fn_len_ || !list_fn_ofs_ || !list_validity)
+    {
+      Py_XDECREF(list_offset);
+      Py_XDECREF(list_filesize);
+      Py_XDECREF(list_fn_len_);
+      Py_XDECREF(list_fn_ofs_);
+      Py_XDECREF(list_validity);
+      PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
+      retv = 0;
+      goto done_get_info;
     }
 
-    break;
-  }  /* for (;;) */
+    for (int i = 0; i < list_len; i++)
+    {
+      PyObject *tmp1 = Py_BuildValue("i", vd.buffer[i].e_offset);
+      PyObject *tmp2 = Py_BuildValue("i", vd.buffer[i].e_filesize);
+      PyObject *tmp3 = Py_BuildValue("i", vd.buffer[i].e_fname_len_);
+      PyObject *tmp4 = Py_BuildValue("i", vd.buffer[i].e_fname_ofs_);
+      PyObject *tmp5 = Py_BuildValue("i", SCL_BITMAP_IsSet(vd.bitmap, i));
+      if (!tmp1 || !tmp2 || !tmp3 || !tmp4 || !tmp5)
+      {
+        Py_XDECREF(tmp1);
+        Py_XDECREF(tmp2);
+        Py_XDECREF(tmp3);
+        Py_XDECREF(tmp4);
+        Py_XDECREF(tmp5);
+        PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
+        retv = 0;
+        goto done_get_info;
+      }
+      retv &= 0 == PyList_SetItem(list_offset, i, tmp1);
+      retv &= 0 == PyList_SetItem(list_filesize, i, tmp2);
+      retv &= 0 == PyList_SetItem(list_fn_len_, i, tmp3);
+      retv &= 0 == PyList_SetItem(list_fn_ofs_, i, tmp4);
+      retv &= 0 == PyList_SetItem(list_validity, i, tmp5);
+      if (!retv)  goto done_get_info;
+    }  /* for i */
+
+    retv &= 0 == dict_set_steal(retv_obj, "files_offsets", list_offset);
+    retv &= 0 == dict_set_steal(retv_obj, "files_sizes", list_filesize);
+    retv &= 0 == dict_set_steal(retv_obj, "files_fn_lens", list_fn_len_);
+    retv &= 0 == dict_set_steal(retv_obj, "files_fn_ofs", list_fn_ofs_);
+    retv &= 0 == dict_set_steal(retv_obj, "validity", list_validity);
+    /* DEPRECATED, available through unvivtool 3.49 */
+    if (retv)
+    {
+      Py_INCREF(list_validity);
+      retv &= 0 == dict_set_steal(retv_obj, "bitmap", list_validity);
+    }
+    if (retv)
+    {
+      Py_INCREF(list_validity);
+      retv &= 0 == dict_set_steal(retv_obj, "validity_bitmap", list_validity);
+    }
+
+  }
 
 done_get_info:
   free(filelist);
