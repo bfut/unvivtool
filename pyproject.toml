@@ -1,7 +1,7 @@
 [build-system]
 requires = [
-    "pip>=26.3.1",
-    "setuptools>=84",
+    "pip>=26.0.1",
+    "setuptools>=82.0.1",
     "wheel",
 ]
 build-backend = "setuptools.build_meta"
