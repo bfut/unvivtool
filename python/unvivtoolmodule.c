@@ -345,7 +345,7 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     break;
   }  /* for (;;) */
 
-goto done:
+done:
   free(filelist);
   LIBNFSVIV_UVT_DirectoryRelease(&vd);
   free(viv_name);
