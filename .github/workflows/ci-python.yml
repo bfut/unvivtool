@@ -14,9 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ macos-latest, ubuntu-latest, windows-latest ]
-        python-version: [ "3.9", "3.14t" ]
-        # python-version: [ "3.9" "3.10", "3.11", "3.12", "3.13", "3.14", "3.14t" ]
+        # https://github.com/actions/runner-images
+        # ubuntu-latest no longer has python 3.9
+        os: [ macos-latest, ubuntu-24.04, windows-latest ]
+        python-version: [ "3.9", "3.15t" ]
+        # python-version: [ "3.9" "3.10", "3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t" ]
 
     name: Python ${{ matrix.python-version }} (${{ matrix.os }})
     steps:
