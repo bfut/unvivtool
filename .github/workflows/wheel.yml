@@ -16,6 +16,7 @@ jobs:
         # arm64: macos-latest
         # x86_64: macos-26-intel
         os: [ubuntu-latest, windows-latest, macos-26-intel, macos-latest]
+        lane: [abi3, freethreaded]
         include:
           - lane: abi3
             build: "cp39-*"
