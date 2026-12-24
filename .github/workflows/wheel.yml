@@ -23,7 +23,6 @@ jobs:
             py_limited_api: "cp39"
           - lane: freethreaded
             build: "cp314t-* cp315t-*"
-            enable: "cpython_freethreading"
             py_limited_api: ""
 
     steps:

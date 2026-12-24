@@ -24,6 +24,7 @@ jobs:
       uses: github/codeql-action/init@v4
       with:
         languages: cpp
+        build-mode: manual
         config-file: ./.github/codeql/codeql-config.yml
 
     - name: Autobuild
