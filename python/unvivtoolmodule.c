@@ -83,7 +83,7 @@ char *__UVT_PyBytes_StringAsCString(PyObject * const src, const int minsz)
 static
 int dict_set_steal(PyObject *dict, const char *key, PyObject *val)
 {
-  if (!val)
+  if (!dict || !val)
     return -1;
   int rc = PyDict_SetItemString(dict, key, val);
   Py_DECREF(val);
@@ -94,7 +94,7 @@ int dict_set_steal(PyObject *dict, const char *key, PyObject *val)
 static
 PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
 {
-  int retv;
+  int retv = 0;
   PyObject *retv_obj = NULL;
   PyObject *list_ = NULL;
   char *viv_name = NULL;
@@ -131,12 +131,12 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
   SCL_log("UVT LIBNFSVIV_IsFile: %d\n", LIBNFSVIV_IsFile(viv_name));
   const int viv_format = LIBNFSVIV_GetVivVersion_FromPath(viv_name);
   SCL_log("UVT viv_format: %d\n", viv_format);
+
   if (!viv_format)
   {
     PyErr_SetString(PyExc_FileNotFoundError, "Cannot read file");
-    return NULL;
+    goto done_get_info;
   }
-
   if (viv_format != 1)
     retv = !!LIBNFSVIV_GetVivDirectory(&vd, viv_name, &opt);
   else
@@ -158,8 +158,8 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     retv_obj = PyDict_New();
     if (!retv_obj)
     {
-      PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
-      return NULL;
+      if (!PyErr_Occurred())  PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
+      goto done_get_info;
     }
 
     const char *fmt_s = (LIBNFSVIV_IsPrintString(vd.format, 4) == 4) ? vd.format : NULL;
@@ -178,13 +178,17 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
       fmt_ = Py_None;
 #endif
     }
-    if (!!fmt_ && 0 >= PyDict_SetItemString(retv_obj, "format", fmt_))
-      return retv_obj;
 
-    Py_DECREF(fmt_);
-    Py_XDECREF(retv_obj);
-    retv_obj = NULL;
-    PyErr_SetString(PyExc_Exception, "Cannot get format");
+    if (!fmt_ || 0 > dict_set_steal(retv_obj, "format", fmt_))
+    {
+      Py_XDECREF(retv_obj);
+      retv_obj = NULL;
+      if (!PyErr_Occurred())  PyErr_SetString(PyExc_RuntimeError, "Cannot get format");
+    }
+    else
+      retv = 1;
+
+    goto done_get_info;
   }  /* Handle: ... */
 
 
@@ -224,15 +228,14 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
       Py_XDECREF(fmt_);
       break;
     }
-    retv &= 0 == PyDict_SetItemString(retv_obj, "format", fmt_);
-    retv &= 0 == PyDict_SetItemString(retv_obj, "__state", Py_BuildValue("b", vd.__padding[0] & 0xE));
-    retv &= 0 == PyDict_SetItemString(retv_obj, "alignfofs", Py_BuildValue("i", LIBNFSVIV_GetBitIndex(vd.__padding[0] >> 4)));
-    retv &= 0 == PyDict_SetItemString(retv_obj, "size", Py_BuildValue("i", vd.h_filesize));
-    retv &= 0 == PyDict_SetItemString(retv_obj, "count_dir_entries", Py_BuildValue("i", vd.num_direntries));
-    retv &= 0 == PyDict_SetItemString(retv_obj, "count_dir_entries_true", Py_BuildValue("i", vd.num_direntries_true));
-    retv &= 0 == PyDict_SetItemString(retv_obj, "header_size", Py_BuildValue("i", vd.header_size));
-    retv &= 0 == PyDict_SetItemString(retv_obj, "header_size_true", Py_BuildValue("i", vd.viv_hdr_size_true));
-    if (retv == 0)  Py_XDECREF(fmt_);
+    retv &= 0 == dict_set_steal(retv_obj, "format", fmt_);
+    retv &= 0 == dict_set_steal(retv_obj, "__state", Py_BuildValue("b", vd.__padding[0] & 0xE));
+    retv &= 0 == dict_set_steal(retv_obj, "alignfofs", Py_BuildValue("i", LIBNFSVIV_GetBitIndex(vd.__padding[0] >> 4)));
+    retv &= 0 == dict_set_steal(retv_obj, "size", Py_BuildValue("i", vd.h_filesize));
+    retv &= 0 == dict_set_steal(retv_obj, "count_dir_entries", Py_BuildValue("i", vd.num_direntries));
+    retv &= 0 == dict_set_steal(retv_obj, "count_dir_entries_true", Py_BuildValue("i", vd.num_direntries_true));
+    retv &= 0 == dict_set_steal(retv_obj, "header_size", Py_BuildValue("i", vd.header_size));
+    retv &= 0 == dict_set_steal(retv_obj, "header_size_true", Py_BuildValue("i", vd.viv_hdr_size_true));
     break;
   }
 
@@ -293,7 +296,7 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
       }
     }  /* for i */
 
-    retv &= 0 == PyDict_SetItemString(retv_obj, "files", list_);
+    retv &= 0 == dict_set_steal(retv_obj, "files", list_);
 
     {
       PyObject *list_offset = PyList_New(list_len);
@@ -315,6 +318,11 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
         PyObject *tmp5 = Py_BuildValue("i", SCL_BITMAP_IsSet(vd.bitmap, i));
         if (!tmp1 || !tmp2 || !tmp3 || !tmp4 || !tmp5)
         {
+          Py_XDECREF(tmp1);
+          Py_XDECREF(tmp2);
+          Py_XDECREF(tmp3);
+          Py_XDECREF(tmp4);
+          Py_XDECREF(tmp5);
           PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
           retv = 0;
           break;
@@ -325,36 +333,37 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
         retv &= 0 == PyList_SetItem(list_fn_ofs_, i, tmp4);
         retv &= 0 == PyList_SetItem(list_validity, i, tmp5);
       }  /* for i */
-      retv &= 0 == PyDict_SetItemString(retv_obj, "files_offsets", list_offset);
-      retv &= 0 == PyDict_SetItemString(retv_obj, "files_sizes", list_filesize);
-      retv &= 0 == PyDict_SetItemString(retv_obj, "files_fn_lens", list_fn_len_);
-      retv &= 0 == PyDict_SetItemString(retv_obj, "files_fn_ofs", list_fn_ofs_);
-      retv &= 0 == PyDict_SetItemString(retv_obj, "bitmap", list_validity);
-      retv &= 0 == PyDict_SetItemString(retv_obj, "validity_bitmap", list_validity);  /* DEPRECATED, available through unvivtool 3.99 */
-
-      if (!retv)
+      retv &= 0 == dict_set_steal(retv_obj, "files_offsets", list_offset);
+      retv &= 0 == dict_set_steal(retv_obj, "files_sizes", list_filesize);
+      retv &= 0 == dict_set_steal(retv_obj, "files_fn_lens", list_fn_len_);
+      retv &= 0 == dict_set_steal(retv_obj, "files_fn_ofs", list_fn_ofs_);
+      retv &= 0 == dict_set_steal(retv_obj, "validity", list_validity);
+      /* DEPRECATED, available through unvivtool 3.49 */
+      if (retv)
       {
-        Py_XDECREF(list_offset);
-        Py_XDECREF(list_filesize);
-        Py_XDECREF(list_fn_len_);
-        Py_XDECREF(list_fn_ofs_);
-        Py_XDECREF(list_validity);
+        Py_INCREF(list_validity);
+        retv &= 0 == dict_set_steal(retv_obj, "bitmap", list_validity);
+      }
+      if (retv)
+      {
+        Py_INCREF(list_validity);
+        retv &= 0 == dict_set_steal(retv_obj, "validity_bitmap", list_validity);
       }
     }
 
     break;
   }  /* for (;;) */
 
-done:
+done_get_info:
   free(filelist);
   LIBNFSVIV_UVT_DirectoryRelease(&vd);
   free(viv_name);
+  /* Py_CLEAR(list_); */
   if (!retv)
   {
-    Py_XDECREF(list_);
-    list_ = NULL;
     Py_XDECREF(retv_obj);
     retv_obj = NULL;
+    if (!PyErr_Occurred())  PyErr_SetString(PyExc_RuntimeError, "Cannot read archive directory");
   }
 
   return retv_obj;
