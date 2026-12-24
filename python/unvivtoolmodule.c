@@ -53,35 +53,42 @@
   Returns new reference at least of length minsz (must be free'd) on success or NULL on failure.
 */
 static
-char *__UVT_PyBytes_StringAsCString(PyObject * const src, const int minsz)
+char *__UVT_PyBytes_StringAsCString(PyObject * const src, const size_t minsz)
 {
   if (!src)
   {
-    PyErr_SetString(PyExc_ValueError, "Cannot convert None");
+    PyErr_SetString(PyExc_SystemError, "unexpected NULL");
     return NULL;
   }
-  const char *p = PyBytes_AsString(src);
-  if (!p || !memchr(p, '\0', PyBytes_Size(src) + 1))
+
+  char *p = NULL;
+  Py_ssize_t size = 0;
+
+  if (PyBytes_AsStringAndSize(src, &p, &size) < 0)
+    return NULL;
+
+  if (memchr(p, '\0', (size_t)size))
   {
-    PyErr_SetString(PyExc_TypeError, "Argument is not a string");
+    PyErr_SetString(PyExc_ValueError, "Argument is not a string");
     return NULL;
   }
-  const int len = LIBNFSVIV_max(minsz, (int)strlen(p) + 1);
-  char *dest = (char *)malloc(len * sizeof(*dest));
+
+  const size_t need = size + 1;
+  char *dest = (char *)malloc(LIBNFSVIV_max(minsz, need) * sizeof(*dest));
   if (!dest)
   {
     PyErr_SetString(PyExc_MemoryError, "Cannot allocate memory");
     return NULL;
   }
-  memcpy(dest, p, len);
-  dest[len - 1] = '\0';
+
+  memcpy(dest, p, (size_t)size);
+  dest[size] = '\0';
   return dest;
 }
 
-/* data analysis ---------------------------------------------------------------------------------------------------- */
-
+/* Returns -1 on failure. */
 static
-int dict_set_steal(PyObject *dict, const char *key, PyObject *val)
+int __dict_set_steal(PyObject *dict, const char *key, PyObject *val)
 {
   if (!dict || !val)
     return -1;
@@ -89,6 +96,8 @@ int dict_set_steal(PyObject *dict, const char *key, PyObject *val)
   Py_DECREF(val);
   return rc;
 }
+
+/* data analysis ---------------------------------------------------------------------------------------------------- */
 
 /* Returns Python dictionary with UVT_Directory and list of valid or all filenames. */
 static
@@ -179,7 +188,7 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
 #endif
     }
 
-    if (!fmt_ || 0 > dict_set_steal(retv_obj, "format", fmt_))
+    if (!fmt_ || 0 > __dict_set_steal(retv_obj, "format", fmt_))
     {
       Py_XDECREF(retv_obj);
       retv_obj = NULL;
@@ -229,14 +238,14 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
       goto done_get_info;
     }
 
-    retv &= 0 == dict_set_steal(retv_obj, "format", fmt_);
-    retv &= 0 == dict_set_steal(retv_obj, "__state", Py_BuildValue("b", vd.__padding[0] & 0xE));
-    retv &= 0 == dict_set_steal(retv_obj, "alignfofs", Py_BuildValue("i", LIBNFSVIV_GetBitIndex(vd.__padding[0] >> 4)));
-    retv &= 0 == dict_set_steal(retv_obj, "size", Py_BuildValue("i", vd.h_filesize));
-    retv &= 0 == dict_set_steal(retv_obj, "count_dir_entries", Py_BuildValue("i", vd.num_direntries));
-    retv &= 0 == dict_set_steal(retv_obj, "count_dir_entries_true", Py_BuildValue("i", vd.num_direntries_true));
-    retv &= 0 == dict_set_steal(retv_obj, "header_size", Py_BuildValue("i", vd.header_size));
-    retv &= 0 == dict_set_steal(retv_obj, "header_size_true", Py_BuildValue("i", vd.viv_hdr_size_true));
+    retv &= 0 == __dict_set_steal(retv_obj, "format", fmt_);
+    retv &= 0 == __dict_set_steal(retv_obj, "__state", Py_BuildValue("b", vd.__padding[0] & 0xE));
+    retv &= 0 == __dict_set_steal(retv_obj, "alignfofs", Py_BuildValue("i", LIBNFSVIV_GetBitIndex(vd.__padding[0] >> 4)));
+    retv &= 0 == __dict_set_steal(retv_obj, "size", Py_BuildValue("i", vd.h_filesize));
+    retv &= 0 == __dict_set_steal(retv_obj, "count_dir_entries", Py_BuildValue("i", vd.num_direntries));
+    retv &= 0 == __dict_set_steal(retv_obj, "count_dir_entries_true", Py_BuildValue("i", vd.num_direntries_true));
+    retv &= 0 == __dict_set_steal(retv_obj, "header_size", Py_BuildValue("i", vd.header_size));
+    retv &= 0 == __dict_set_steal(retv_obj, "header_size_true", Py_BuildValue("i", vd.viv_hdr_size_true));
 
     if (retv != 1)  goto done_get_info;
   }
@@ -294,9 +303,9 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
       }
     }  /* for i */
 
-    if (dict_set_steal(retv_obj, "files", list_) < 0)
+    if (__dict_set_steal(retv_obj, "files", list_) < 0)
     {
-      list_ = NULL;  /* stolen/decref'd by dict_set_steal */
+      list_ = NULL;  /* stolen/decref'd by __dict_set_steal */
       retv = 0;
       goto done_get_info;
     }
@@ -345,21 +354,21 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
       if (!retv)  goto done_get_info;
     }  /* for i */
 
-    retv &= 0 == dict_set_steal(retv_obj, "files_offsets", list_offset);
-    retv &= 0 == dict_set_steal(retv_obj, "files_sizes", list_filesize);
-    retv &= 0 == dict_set_steal(retv_obj, "files_fn_lens", list_fn_len_);
-    retv &= 0 == dict_set_steal(retv_obj, "files_fn_ofs", list_fn_ofs_);
-    retv &= 0 == dict_set_steal(retv_obj, "validity", list_validity);
+    retv &= 0 == __dict_set_steal(retv_obj, "files_offsets", list_offset);
+    retv &= 0 == __dict_set_steal(retv_obj, "files_sizes", list_filesize);
+    retv &= 0 == __dict_set_steal(retv_obj, "files_fn_lens", list_fn_len_);
+    retv &= 0 == __dict_set_steal(retv_obj, "files_fn_ofs", list_fn_ofs_);
+    retv &= 0 == __dict_set_steal(retv_obj, "validity", list_validity);
     /* DEPRECATED, available through unvivtool 3.49 */
     if (retv)
     {
       Py_INCREF(list_validity);
-      retv &= 0 == dict_set_steal(retv_obj, "bitmap", list_validity);
+      retv &= 0 == __dict_set_steal(retv_obj, "bitmap", list_validity);
     }
     if (retv)
     {
       Py_INCREF(list_validity);
-      retv &= 0 == dict_set_steal(retv_obj, "validity_bitmap", list_validity);
+      retv &= 0 == __dict_set_steal(retv_obj, "validity_bitmap", list_validity);
     }
 
   }
@@ -411,59 +420,54 @@ PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
   }
 
   viv_name = __UVT_PyBytes_StringAsCString(viv_name_obj, LIBNFSVIV_FilenameMaxLen);
-  Py_DECREF(viv_name_obj);
-  if (!viv_name)  return NULL;
+  if (!viv_name)  goto done_unviv;
 
-  for (;;)
+  outpath = __UVT_PyBytes_StringAsCString(outpath_obj, LIBNFSVIV_FilenameMaxLen);
+  if (!outpath)  goto done_unviv;
+
+  if (request_file_name_obj)
   {
-    outpath = __UVT_PyBytes_StringAsCString(outpath_obj, LIBNFSVIV_FilenameMaxLen);
-    Py_XDECREF(outpath_obj);
-    if (!outpath)  break;
-
-    if (request_file_name_obj)
+    request_file_name = PyBytes_AsString(request_file_name_obj);
+    if (!request_file_name)
     {
-      request_file_name = PyBytes_AsString(request_file_name_obj);
-      if (!request_file_name)
-      {
-        PyErr_SetString(PyExc_TypeError, "Cannot convert str");
-        break;
-      }
-      PySys_WriteStdout("Requested file: %s\n", request_file_name);
+      PyErr_SetString(PyExc_TypeError, "Cannot convert str");
+      goto done_unviv;
     }
+    PySys_WriteStdout("Requested file: %s\n", request_file_name);
+  }
 
-    if (request_file_idx > 0 && !request_file_name)  PySys_WriteStdout("Requested file at index: %d\n", request_file_idx);
+  if (request_file_idx > 0 && !request_file_name)  PySys_WriteStdout("Requested file at index: %d\n", request_file_idx);
 
-    if (!LIBNFSVIV_IsFile(viv_name))
-    {
-      PyErr_SetString(PyExc_FileNotFoundError, "Cannot open viv: no such file or directory");
-      break;
-    }
+  if (!LIBNFSVIV_IsFile(viv_name))
+  {
+    PyErr_SetString(PyExc_FileNotFoundError, "Cannot open viv: no such file or directory");
+    goto done_unviv;
+  }
 
-    if (opt.direnlenfixed != 0)
-    {
-      opt.direnlenfixed = LIBNFSVIV_clamp(opt.direnlenfixed, 10, LIBNFSVIV_BufferSize + 16 - 1);
-      PySys_WriteStdout("Setting fixed directory entry length: %d (0x%x) (clamped to 0xA,0x%x)\n", opt.direnlenfixed, opt.direnlenfixed, LIBNFSVIV_BufferSize + 16 - 1);
-    }
+  if (opt.direnlenfixed != 0)
+  {
+    opt.direnlenfixed = LIBNFSVIV_clamp(opt.direnlenfixed, 10, LIBNFSVIV_BufferSize + 16 - 1);
+    PySys_WriteStdout("Setting fixed directory entry length: %d (0x%x) (clamped to 0xA,0x%x)\n", opt.direnlenfixed, opt.direnlenfixed, LIBNFSVIV_BufferSize + 16 - 1);
+  }
 
-    if (opt.dryrun)
-      opt.verbose = 1;
+  if (opt.dryrun)
+    opt.verbose = 1;
 
-    retv = LIBNFSVIV_Unviv(viv_name, outpath, request_file_idx, request_file_name, &opt);
+  retv = LIBNFSVIV_Unviv(viv_name, outpath, request_file_idx, request_file_name, &opt);
 
-    if (retv == 1)
-      PySys_WriteStdout("Decoder successful.\n");
-    else
-      PySys_WriteStdout("Decoder failed.\n");
+  if (retv == 1)
+    PySys_WriteStdout("Decoder successful.\n");
+  else
+    PySys_WriteStdout("Decoder failed.\n");
 
-    retv_obj = Py_BuildValue("i", retv);
-    break;
-  }  /* for (;;) */
+  retv_obj = PyLong_FromLong(retv);
 
+done_unviv:
   free(outpath);
   free(viv_name);
   Py_XDECREF(request_file_name_obj);
-  // Py_XDECREF(outpath_obj);  // see above
-  // Py_DECREF(viv_name_obj);  // see above
+  Py_XDECREF(outpath_obj);  // see above
+  Py_DECREF(viv_name_obj);  // see above
 
   return retv_obj;
 }
