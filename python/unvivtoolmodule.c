@@ -103,6 +103,7 @@ int __dict_set_steal(PyObject *dict, const char *key, PyObject *val)
 static
 PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
 {
+  (void)self;
   int retv = 0;
   PyObject *retv_obj = NULL;
   PyObject *list_ = NULL;
@@ -393,6 +394,7 @@ done_get_info:
 static
 PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
 {
+  (void)self;
   int retv;
   PyObject *retv_obj = NULL;
   char *viv_name = NULL;
@@ -428,11 +430,7 @@ PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
   if (request_file_name_obj)
   {
     request_file_name = PyBytes_AsString(request_file_name_obj);
-    if (!request_file_name)
-    {
-      PyErr_SetString(PyExc_TypeError, "Cannot convert str");
-      goto done_unviv;
-    }
+    if (!request_file_name)  goto done_unviv;
     PySys_WriteStdout("Requested file: %s\n", request_file_name);
   }
 
@@ -475,20 +473,18 @@ done_unviv:
 static
 PyObject *viv(PyObject *self, PyObject *args, PyObject *kwargs)
 {
+  (void)self;
+  int i;
   int retv = 1;
-  PyObject *retv_obj = NULL;
   char *viv_name = NULL;
-  PyObject *viv_name_obj;
+  PyObject *viv_name_obj = NULL;
   char **infiles_paths = NULL;
   PyObject *infiles_paths_obj;
   UVT_UnvivVivOpt opt;
   char *opt_requestfmt_ptr = NULL;
   int count_infiles = 1;
-  int i;
-  int length_str = 0;
-  int ofs = 0;
-  PyObject *item = NULL;
-  PyObject *bytes = NULL;
+  size_t length_str = 0;
+  size_t ofs = 0;
   char *ptr = NULL;
   static const char *keywords[] = { "viv", "infiles", "dry", "verbose",
                                     "format", "endian", "direnlen", "fnhex", "faithful", "alignfofs", NULL };
@@ -508,146 +504,131 @@ PyObject *viv(PyObject *self, PyObject *args, PyObject *kwargs)
   }
 
   viv_name = __UVT_PyBytes_StringAsCString(viv_name_obj, 1);
-  Py_DECREF(viv_name_obj);
-  if (!viv_name)  return NULL;
+  if (!viv_name)  goto done_viv;
 
-  for (;;)
+  if (opt_requestfmt_ptr)
   {
-    if (opt_requestfmt_ptr)
+    int len_ = LIBNFSVIV_min(4, (int)strlen(opt_requestfmt_ptr));
+    memcpy(opt.requestfmt, opt_requestfmt_ptr, len_);
+    opt.requestfmt[len_] = '\0';
+    if (len_ != 4 || LIBNFSVIV_GetVivVersion_FromBuf(opt.requestfmt) <= 0)
     {
-      int len_ = LIBNFSVIV_min(4, (int)strlen(opt_requestfmt_ptr));
-      memcpy(opt.requestfmt, opt_requestfmt_ptr, len_);
-      opt.requestfmt[len_] = '\0';
-      if (len_ != 4 || LIBNFSVIV_GetVivVersion_FromBuf(opt.requestfmt) <= 0)
-      {
-        PyErr_SetString(PyExc_ValueError, "Invalid format (expects 'BIGF', 'BIGH', 'BIG4', 'C0FB' or 'wwww')");
-        break;
-      }
-      PySys_WriteStdout("Requested format: %.4s\n", opt.requestfmt);
+      PyErr_SetString(PyExc_ValueError, "Invalid format (expects 'BIGF', 'BIGH', 'BIG4', 'C0FB' or 'wwww')");
+      retv = 0;
+      goto done_viv;
     }
+    PySys_WriteStdout("Requested format: %.4s\n", opt.requestfmt);
+  }
 
-    retv_obj = Py_BuildValue("i", retv);
+  count_infiles = (int)PyList_Size(infiles_paths_obj);
+  if (count_infiles < 0)
+  {
+    PyErr_SetString(PyExc_TypeError, "expected list");
+    retv = 0;
+    goto done_viv;
+  }
 
-    count_infiles = (int)PyList_Size(infiles_paths_obj);
-    if (count_infiles < 0)
+  for (i = 0; i < count_infiles; i++)
+  {
+    PyObject *bytes = NULL;
+    PyObject *item = PyList_GetItem(infiles_paths_obj, i);
+    if (!item)
     {
-      PyErr_SetString(PyExc_TypeError, "expected list");
-      retv_obj = NULL;
-      break;
+      retv = 0;
+      goto done_viv;
     }
-
-    for (i = 0; i < count_infiles; i++)
+    if (!PyUnicode_Check(item))
     {
-      item = PyList_GetItem(infiles_paths_obj, i);
-      if (!item)
-      {
-        PyErr_SetString(PyExc_MemoryError, "cannot get item");
-        retv_obj = NULL;
-        break;
-      }
-      if (!PyUnicode_CheckExact(item))
-      {
-        PyErr_SetString(PyExc_TypeError, "expected list of str");
-        retv_obj = NULL;
-        break;
-      }
-      Py_INCREF(item);
+      PyErr_SetString(PyExc_TypeError, "expected list of str");
+      retv = 0;
+      goto done_viv;
+    }
+    Py_INCREF(item);
 
-      bytes = PyUnicode_AsEncodedString(item, "utf-8", "strict");
-      if (!bytes)
-      {
-        Py_DECREF(item);
-        PyErr_SetString(PyExc_MemoryError, "cannot get item as unicode string");
-        retv_obj = NULL;
-        break;
-      }
-
-      ptr = PyBytes_AsString(bytes);
-      if (!ptr)
-      {
-        Py_DECREF(bytes);
-        Py_DECREF(item);
-        PyErr_SetString(PyExc_MemoryError, "cannot get item as string");
-        retv_obj = NULL;
-        break;
-      }
-
-      length_str += (int)strlen(ptr) + 1;  /* ptr is a full path */
-
-      ptr = NULL;
-      Py_DECREF(bytes);
-      bytes = NULL;
+    bytes = PyUnicode_AsEncodedString(item, "utf-8", "strict");
+    if (!bytes)
+    {
       Py_DECREF(item);
-      item = NULL;
-    }  /* for i */
-
-    if (!retv_obj)
-      break;  /* for (;;) */
-
-    infiles_paths = (char **)malloc((count_infiles + 1) * sizeof(*infiles_paths));
-    if (!infiles_paths)
-    {
-      PyErr_SetString(PyExc_MemoryError, "cannot allocate memory");
-      retv_obj = NULL;
-      break;
+      retv = 0;
+      goto done_viv;
     }
 
+    ptr = PyBytes_AsString(bytes);
+    if (!ptr)
+    {
+      Py_DECREF(bytes);
+      Py_DECREF(item);
+      retv = 0;
+      goto done_viv;
+    }
+    length_str += strlen(ptr) + 1;  /* ptr is a full path */
+
+    Py_DECREF(bytes);
+    Py_DECREF(item);
+  }  /* for i */
+  ptr = NULL;
+
+  infiles_paths = (char **)malloc((count_infiles + 1) * sizeof(*infiles_paths));
+  if (!infiles_paths)
+  {
+    PyErr_SetString(PyExc_MemoryError, "cannot allocate memory");
+    retv = 0;
+    goto done_viv;
+  }
+  infiles_paths[0] = NULL;
+
+  if (length_str > 0)
+  {
     ptr = (char *)malloc(length_str * sizeof(**infiles_paths));
     if (!ptr)
     {
       PyErr_SetString(PyExc_MemoryError, "cannot allocate memory");
-      retv_obj = NULL;
-      break;
+      retv = 0;
+      goto done_viv;
     }
     *infiles_paths = ptr;
     ptr = NULL;
+  }
 
-    for (i = 0; i < count_infiles; i++)
+  for (i = 0; i < count_infiles; i++)
+  {
+    PyObject *bytes = NULL;
+    PyObject *item = PyList_GetItem(infiles_paths_obj, i);
+    if (!item)
+    {        retv = 0;
+      goto done_viv;
+    }
+    Py_INCREF(item);
+
+    bytes = PyUnicode_AsEncodedString(item, "utf-8", "strict");
+    if (!bytes)
     {
-      item = PyList_GetItem(infiles_paths_obj, i);
-      if (!item)
-      {
-        PyErr_SetString(PyExc_MemoryError, "cannot get item");
-        retv_obj = NULL;
-        break;
-      }
-      Py_INCREF(item);
-
-      bytes = PyUnicode_AsEncodedString(item, "utf-8", "strict");
-      if (!bytes)
-      {
-        Py_DECREF(item);
-        PyErr_SetString(PyExc_MemoryError, "cannot get item as unicode string");
-        retv_obj = NULL;
-        break;
-      }
-
-      ptr = PyBytes_AsString(bytes);
-      if (!ptr)
-      {
-        Py_DECREF(bytes);
-        Py_DECREF(item);
-        PyErr_SetString(PyExc_MemoryError, "cannot get item as string");
-        retv_obj = NULL;
-        break;
-      }
-
-      length_str = (int)strlen(ptr) + 1;
-
-      memcpy(*infiles_paths + ofs, ptr, length_str);
-      infiles_paths[i] = *infiles_paths + ofs;
-
-      ofs += length_str;
-
-      ptr = NULL;
-      Py_DECREF(bytes);
-      bytes = NULL;
       Py_DECREF(item);
-      item = NULL;
-    }  /* for i */
+      retv = 0;
+      goto done_viv;
+    }
 
-    break;
-  }  /* for (;;) */
+    ptr = PyBytes_AsString(bytes);
+    if (!ptr)
+    {
+      Py_DECREF(bytes);
+      Py_DECREF(item);
+      retv = 0;
+      goto done_viv;
+    }
+
+    length_str = strlen(ptr) + 1;
+
+    memcpy(*infiles_paths + ofs, ptr, length_str);
+    infiles_paths[i] = *infiles_paths + ofs;
+
+    ofs += length_str;
+
+    Py_DECREF(bytes);
+    Py_DECREF(item);
+  }  /* for i */
+  infiles_paths[count_infiles] = NULL;
+  ptr = NULL;
 
   if (opt.direnlenfixed != 0)
   {
@@ -655,33 +636,29 @@ PyObject *viv(PyObject *self, PyObject *args, PyObject *kwargs)
     PySys_WriteStdout("Setting fixed directory entry length: %d (0x%x) (clamped to 0xA,0x%x)\n", opt.direnlenfixed, opt.direnlenfixed, LIBNFSVIV_BufferSize + 16 - 1);
   }
 
-  if (retv_obj)
+  if (retv)
   {
-    for (;;)
-    {
-      retv = LIBNFSVIV_Viv(viv_name, infiles_paths, count_infiles, &opt);
+    retv = LIBNFSVIV_Viv(viv_name, infiles_paths, count_infiles, &opt);
+    if (retv == 1)
+      PySys_WriteStdout("Encoder successful.\n");
+    else
+      PySys_WriteStdout("Encoder failed.\n");
+  }
 
-      if (retv == 1)
-        PySys_WriteStdout("Encoder successful.\n");
-      else
-        PySys_WriteStdout("Encoder failed.\n");
-
-      retv_obj = Py_BuildValue("i", retv);
-      break;
-    }  /* for (;;) */
-  }  /* if (retv_obj) */
-
+done_viv:
   if (infiles_paths)  free(*infiles_paths);
   free(infiles_paths);
   free(viv_name);
-  // Py_DECREF(viv_name_obj);  // see above
+  Py_DECREF(viv_name_obj);
 
-  return retv_obj;
+  if (PyErr_Occurred())  return NULL;
+  return PyLong_FromLong(retv);
 }
 
 static
 PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
 {
+  (void)self;
   int retv = 1;
   PyObject *retv_obj = NULL;
 
@@ -733,7 +710,7 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
     SCL_log("UVT infile_path: %s\n", infile_path);
 
     /* Get str|integer argument */
-    if (PyUnicode_CheckExact(request_entry_obj))
+    if (PyUnicode_Check(request_entry_obj))
     {
 #if 0
       /* PyUnicode_AsUTF8AndSize() entered Py_LIMITED_API >= 0x030A0000 (3.10) */
@@ -783,7 +760,7 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
     SCL_log("UVT request_file_name: %s\n", request_file_name);
     SCL_log("UVT request_file_idx: %d\n", request_file_idx);
 
-    // if (viv_name_out_obj && PyUnicode_CheckExact(viv_name_out_obj))
+    // if (viv_name_out_obj && PyUnicode_Check(viv_name_out_obj))
     if (viv_name_out_obj)
     {
       viv_name_out = __UVT_PyBytes_StringAsCString(viv_name_out_obj, 4096);
