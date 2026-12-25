@@ -39,6 +39,14 @@ jobs:
         export SCL_DEBUG=${{ env.SCL_DEBUG }}
         python -m pip install --verbose .
 
+    - name: "abi3audit"
+      if: ${{ !endsWith(matrix.python-version, 't') }}  # don't check free-threaded builds
+      shell: bash
+      timeout-minutes: 1
+      run: |
+        python -m pip install -q abi3audit==0.0.25
+        abi3audit --assume-minimum-abi3 3.9 "$(python -c 'import unvivtool; print(unvivtool.__file__)')"
+
     - name: "Print unvivtool.__version__, help"
       shell: bash
       run: |
