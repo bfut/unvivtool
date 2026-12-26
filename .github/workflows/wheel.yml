@@ -57,8 +57,18 @@ jobs:
         fetch-depth: 0  # Optional, use if you use setuptools_scm
         fetch-tags: true  # Optional, use if you use setuptools_scm
 
+    # fail unless stable abi
+    - name: Check abi3 tags
+      if: matrix.lane == 'abi3'
+      shell: bash
+      run: |
+        ls wheelhouse
+        for f in wheelhouse/*.whl; do
+          [[ "$f" == *-cp39-abi3-* ]] || { echo "bad tag: $f"; exit 1; }
+        done
+
     - name: Build SDist
-      run: pipx run build --sdist
+      run: pipx run build
 
     - uses: actions/upload-artifact@v7
       with:
