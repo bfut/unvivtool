@@ -99,9 +99,9 @@ def test_decode8():
 
 def test_decode9():
     print('Test9: uvt.unviv(invivfile, outdir, keyword="ß二")'.encode())
-    print("Expected result: cannot find requested file, return 0")
-    retv = uvt.unviv(invivfile, outdir, filename="ß二", verbose=1)
-    assert retv == 0
+    print("Expected result: cannot find requested file, RuntimeError: Decoder failed")
+    with pytest.raises(RuntimeError, match="Decoder failed"):
+        uvt.unviv(invivfile, outdir, filename="ß二", verbose=1)
 
 def test_decode10():
     print('Test10: uvt.unviv("öäü", None)')
