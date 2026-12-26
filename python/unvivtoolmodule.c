@@ -154,11 +154,13 @@ PyObject *get_info(PyObject *self, PyObject *args, PyObject *kwargs)
     PyErr_SetString(PyExc_FileNotFoundError, "Cannot read file");
     goto done_get_info;
   }
+
+  // Py_BEGIN_ALLOW_THREADS
   if (viv_format != 1)
     retv = !!LIBNFSVIV_GetVivDirectory(&vd, viv_name, &opt);
   else
     retv = !!SCL_GetwwwwInfo(&vd, viv_name, opt.verbose);
-
+  // Py_END_ALLOW_THREADS
 
   /* handle formats:
 
@@ -409,8 +411,7 @@ static
 PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
 {
   (void)self;
-  int retv;
-  PyObject *retv_obj = NULL;
+  int retv = 0;
   char *viv_name = NULL;
   PyObject *viv_name_obj = NULL;
   char *outpath = NULL;
@@ -423,6 +424,7 @@ PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
                                     "fileidx", "filename",
                                     "dry", "verbose", "direnlen", "fnhex",
                                     "overwrite", NULL };
+
   memset(&opt, 0, sizeof(opt));
 
   if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O&O&|$iO&ppipi:unviv",
@@ -441,14 +443,16 @@ PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
   outpath = _uvt_PyBytes_StringAsCString(outpath_obj, LIBNFSVIV_FilenameMaxLen);
   if (!outpath)  goto done_unviv;
 
+  if (opt.dryrun)  opt.verbose = 1;
+
   if (request_file_name_obj)
   {
     request_file_name = PyBytes_AsString(request_file_name_obj);
     if (!request_file_name)  goto done_unviv;
-    PySys_WriteStdout("Requested file: %s\n", request_file_name);
+    if (opt.verbose)  PySys_WriteStdout("Requested file: %s\n", request_file_name);
   }
 
-  if (request_file_idx > 0 && !request_file_name)  PySys_WriteStdout("Requested file at index: %d\n", request_file_idx);
+  if (opt.verbose && request_file_idx > 0 && !request_file_name)  PySys_WriteStdout("Requested file at index: %d\n", request_file_idx);
 
   if (!LIBNFSVIV_IsFile(viv_name))
   {
@@ -457,22 +461,17 @@ PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
   }
 
   if (opt.direnlenfixed != 0)
-  {
-    opt.direnlenfixed = LIBNFSVIV_clamp(opt.direnlenfixed, 10, LIBNFSVIV_BufferSize + 16 - 1);
-    PySys_WriteStdout("Setting fixed directory entry length: %d (0x%x) (clamped to 0xA,0x%x)\n", opt.direnlenfixed, opt.direnlenfixed, LIBNFSVIV_BufferSize + 16 - 1);
-  }
+    opt.direnlenfixed = LIBNFSVIV_Clamp_opt_direnlenfixed(opt.direnlenfixed, opt.verbose);
+  opt.filenameshex = LIBNFSVIV_Fix_opt_filenameshex(opt.filenameshex, opt.direnlenfixed);
 
-  if (opt.dryrun)
-    opt.verbose = 1;
-
+  // Py_BEGIN_ALLOW_THREADS
   retv = LIBNFSVIV_Unviv(viv_name, outpath, request_file_idx, request_file_name, &opt);
+  // Py_END_ALLOW_THREADS
 
-  if (retv == 1)
+  if (retv != 1)
+    PyErr_SetString(PyExc_RuntimeError, "Decoder failed");
+  else if (opt.verbose)
     PySys_WriteStdout("Decoder successful.\n");
-  else
-    PySys_WriteStdout("Decoder failed.\n");
-
-  retv_obj = PyLong_FromLong(retv);
 
 done_unviv:
   free(outpath);
@@ -481,7 +480,8 @@ done_unviv:
   Py_XDECREF(outpath_obj);
   Py_DECREF(viv_name_obj);
 
-  return retv_obj;
+  if (PyErr_Occurred())  return NULL;
+  return PyLong_FromLong(retv);
 }
 
 static
@@ -528,11 +528,11 @@ PyObject *viv(PyObject *self, PyObject *args, PyObject *kwargs)
     goto done_viv;
   }
 
+  if (opt.dryrun)  opt.verbose = 1;
+
   if (opt.direnlenfixed != 0)
-  {
-    opt.direnlenfixed = LIBNFSVIV_clamp(opt.direnlenfixed, 10, LIBNFSVIV_BufferSize + 16 - 1);  /** TODO: do not clamp silently */
-    if (opt.verbose)  PySys_WriteStdout("Setting fixed directory entry length: %d (0x%x) (clamped to 0xA,0x%x)\n", opt.direnlenfixed, opt.direnlenfixed, LIBNFSVIV_BufferSize + 16 - 1);
-  }
+    opt.direnlenfixed = LIBNFSVIV_Clamp_opt_direnlenfixed(opt.direnlenfixed, opt.verbose);
+  opt.filenameshex = LIBNFSVIV_Fix_opt_filenameshex(opt.filenameshex, opt.direnlenfixed);
 
   viv_name = _uvt_PyBytes_StringAsCString(viv_name_obj, 1);
   if (!viv_name)  goto done_viv;
