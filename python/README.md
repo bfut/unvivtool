@@ -29,8 +29,6 @@ DESCRIPTION
     update() -- replace file in archive
     viv() -- encode files in new archive
 
-    unvivtool 3.15 Copyright (C) 2020 and later Benjamin Futasz (GPLv3+)
-
 FUNCTIONS
     get_info(...)
         |  get_info(path, verbose=False, direnlen=0, fnhex=False, invalid=False)

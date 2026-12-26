@@ -8,7 +8,6 @@ on:
 env:
   SRC: unvivtool.c
   DEST: unvivtool
-  BRANCHES: #-DUVTVUTF8
 
 jobs:
   windows:
@@ -17,34 +16,28 @@ jobs:
       fail-fast: false
       matrix:
         os: [ windows-2022 ]
-        # arch: [ x86, x64 ]
-        arch: [ x64 ]
-    name: Windows (MSVC ${{ matrix.arch }})
+    name: Windows (MSVC x86 + x64)
     steps:
     - uses: actions/checkout@v7
-    - name: Get the version
+    - name: Get nodot version
       shell: bash
       run: |
-        export UVT_VERS=$(grep "UVTVERS" 'libnfsviv.h' | sed -n "s/^.*UVTVERS \"\s*\(\S*\)\".*$/\1/p")
-        echo "${UVT_VERS}"
-        export UVT_VERS_NODOT="${UVT_VERS//./}"
-        echo "${UVT_VERS_NODOT}"
-        export UVT_VERS_MAJOR=$(echo "${UVT_VERS_NODOT}" | sed "s@\([0-9]\).*@\1@")
-        echo "${UVT_VERS_MAJOR}"
-        export UVT_VERS_MINOR=$(echo "${UVT_VERS_NODOT}" | sed "s@[0-9]\([0-9]\)@\1@")
-        export UVT_VERS_MINOR=$(printf "%02d\n" $((UVT_VERS_MINOR)) )
-        echo "${UVT_VERS_MINOR}"
-        export UVT_VERS_NODOT="${UVT_VERS_MAJOR}${UVT_VERS_MINOR}"
-        echo "${UVT_VERS_NODOT}"
-
-        echo "version=${UVT_VERS_NODOT}" >> "$GITHUB_ENV"
-    - name: Compile
+        UVT_VERS=$(sed -n 's/^.*UVTVERS "\s*\(\S*\)".*$/\1/p' libnfsviv.h)
+        IFS=. read -r major minor <<< "$UVT_VERS"
+        printf -v version '%d%02d' "$major" "$((10#$minor))"
+        echo "$UVT_VERS -> $version"
+        echo "version=$version" >> "$GITHUB_ENV"
+    - name: Compile (x86 + x64)
       shell: cmd
       run: |
         for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VSPATH=%%i
-        call "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
-        cl.exe /utf-8 /O2 /TC unvivtool.c /Fe:unvivtool_${{ matrix.arch }}.exe
-        dir
+        for %%a in (x86 x64) do (
+          setlocal
+          call "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" %%a
+          cl.exe /utf-8 /O2 /TC unvivtool.c /Fe:unvivtool_%%a.exe
+          if errorlevel 1 exit /b 1
+          endlocal
+        )
     - name: Package
       shell: bash
       run: |
@@ -59,7 +52,8 @@ jobs:
         LICENSE \
         README.md \
         unvivtool.c \
-        unvivtool_${{ matrix.arch }}.exe \
+        unvivtool_x86.exe \
+        unvivtool_x64.exe \
         "${{ env.DEST }}${{ env.version }}_cli_win32"
         cp include/dfa.h "${{ env.DEST }}${{ env.version }}_cli_win32/include"
 

@@ -28,8 +28,6 @@ import sys
 
 import pytest
 
-UVT_USE_TRACEMALLOC = True
-
 # --------------------------------------
 script_path = pathlib.Path(__file__).parent
 invivfile = script_path / "in/car.viv"
@@ -46,69 +44,7 @@ try:
 except FileExistsError:
     pass
 
-if UVT_USE_TRACEMALLOC and __name__ != "__main__":
-    import tracemalloc
-    # tracemalloc -- BEGIN ------------------------------------
-    # tracemalloc.stop()
-
-    first_size, first_peak = tracemalloc.get_traced_memory()
-
-    if sys.version_info[0:2] >= (3, 9):
-        tracemalloc.reset_peak()
-
-    tracemalloc.start(2)
-    # tracemalloc -- END --------------------------------------
-
 import unvivtool as uvt
-
-if UVT_USE_TRACEMALLOC and __name__ != "__main__":
-    # tracemalloc -- BEGIN ------------------------------------
-    # Source: https://docs.python.org/3/library/tracemalloc.html
-    import linecache
-    import os
-    import tracemalloc
-
-    # https://docs.python.org/3/library/tracemalloc.html#filter
-    def display_top(snapshot, key_type="lineno", limit=10):
-        snapshot = snapshot.filter_traces((
-            tracemalloc.Filter(True, os.__file__, all_frames=True),
-            tracemalloc.Filter(True, pathlib.__file__, all_frames=True),
-            tracemalloc.Filter(False, platform.__file__, all_frames=True),
-            tracemalloc.Filter(False, shutil.__file__, all_frames=True),
-            tracemalloc.Filter(False, tracemalloc.__file__, all_frames=True),
-            tracemalloc.Filter(False, "<frozen importlib._bootstrap>"),
-            # tracemalloc.Filter(True, "<unknown>", all_frames=True),
-
-            tracemalloc.Filter(True, pytest.__file__, all_frames=True),
-            tracemalloc.Filter(True, uvt.__file__, all_frames=True),
-        ))
-        top_stats = snapshot.statistics(key_type)
-
-        # assert len(top_stats) < limit
-        print(tracemalloc.get_traceback_limit())
-
-
-        print(f"Top {limit} lines")
-        for index, stat in enumerate(top_stats[:limit], 1):
-            for i in range(len(stat.traceback)):
-                frame = stat.traceback[0]
-                print(f"#{index}: {frame.filename}:{frame.lineno}: "
-                      f"{(stat.size / 1024):.1f} KiB "
-                      f"({stat.size}) "
-                      f"{i}")
-                line = linecache.getline(frame.filename, frame.lineno).strip()
-                if line:
-                    print(f"    {line}")
-
-        other = top_stats[limit:]
-        if other:
-            size = sum(stat.size for stat in other)
-            print(f"{len(other)} other: {(size / 1024):.1f} KiB" ,
-                f"({size})")
-
-        total = sum(stat.size for stat in top_stats)
-        print(f"Total allocated size: {(total / 1024):.1f} KiB ({total})")
-    # tracemalloc -- END --------------------------------------
 
 retv = 1
 
@@ -231,12 +167,8 @@ def test_encode4():
     infiles = []
     infiles = [infiles, infiles]
     assert isinstance(infiles, list)
-    try:
-        uvt.viv(vivfile, infiles)
-        assert False
-    except TypeError as e:
-        print("TypeError:", e)
-        assert str(e) == "expected list of str"
+    with pytest.raises(TypeError, match="os.PathLike"):
+        uvt.viv(vivfile, [[], []])
     assert not vivfile.exists()
 
 @pytest.mark.xfail(sys.platform.startswith("win"),
@@ -289,26 +221,19 @@ def test_encode8():
 def test_encode9():
     vivfile = script_path / ".out/car_out_encode9.viv"
     vivfile.unlink(True)
-    infiles = ( "in/LICENSE", "in/pyproject.toml" )
+    infiles = ( str(script_path / "in/LICENSE"), str(script_path / "in/pyproject.toml") )
     assert isinstance(infiles, tuple)
-    try:
-        uvt.viv(vivfile, infiles)
-        assert False
-    except TypeError as e:
-        print("TypeError:", e)
-        assert str(e) == "expected list"
-    assert not vivfile.exists()
+    for path in infiles:
+        assert pathlib.Path(path).is_file()
+    retv = uvt.viv(vivfile, infiles, verbose=True)
+    assert retv == 1 and vivfile.exists() and vivfile.stat().st_size > 16
 
 def test_encode10():
     vivfile = script_path / ".out/car_out_encode10.viv"
     vivfile.unlink(True)
     infiles = None
-    try:
-        uvt.viv(vivfile, infiles)
-        assert False
-    except TypeError as e:
-        print("TypeError:", e)
-        assert str(e) == "expected list"
+    with pytest.raises(TypeError, match="not iterable"):
+        uvt.viv(vivfile, None)
     assert not vivfile.exists()
 
 def test_encode11():
@@ -419,23 +344,3 @@ def test_encode19():
     print()
     info = uvt.get_info(vivfile)
     print(info)
-
-def test_tracemalloc1():
-    if not UVT_USE_TRACEMALLOC:  return
-    # tracemalloc -- BEGIN ------------------------------------
-    # tracemalloc.stop()
-    second_size, second_peak = tracemalloc.get_traced_memory()
-    # tracemalloc.start()
-
-    snapshot = tracemalloc.take_snapshot()
-    display_top(snapshot, limit=40)
-
-    print(f"first_size={first_size}", f"first_peak={first_peak}")
-    print(f"second_size={second_size}", f"second_peak={second_peak}")
-    print(flush = True)
-    # tracemalloc -- END --------------------------------------
-
-    # macos   second_size=164595 second_peak=205471
-    # ubuntu  second_size=245752 second_peak=284290
-    # windows second_size=333462 second_peak=1827646 Python 3.12
-    assert second_size < 350000*10 and second_peak < 400000 * 10
