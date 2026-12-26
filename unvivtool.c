@@ -239,6 +239,7 @@ int main(int argc, char **argv)
       if (argv[i][0] != '-' && LIBNFSVIV_memccpy(viv_name, argv[i], '\0', sizeof(viv_name)))  /* look for viv_name in args, skipping options */
         break;
     }
+    if (i == argc)  viv_name[0] = '\0';  /* nothing usable found */
     if (viv_name[0] == '\0')  { Usage(); retv = -1; }
 
     /* Decode: get output directory */
@@ -389,6 +390,7 @@ int main(int argc, char **argv)
 
     /** Updater
     */
+    else if (argv[1][0] == 'r' && count_infiles < 1)  { Usage(); retv = -1; }
     else if (argv[1][0] == 'r')  /* replace */
     {
       char *request_file_name_ptr;
