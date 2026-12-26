@@ -682,13 +682,13 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
       uvt_check_path(infile_path_obj) < 0 ||
       (viv_name_out_obj && uvt_check_path(viv_name_out_obj) < 0))
   {
-    Py_XDECREF(viv_name_obj);
     goto done_update;
   }
 #endif
 
   viv_name = _uvt_PyBytes_StringAsCString(viv_name_obj, 4096);
   Py_DECREF(viv_name_obj);
+  viv_name_obj = NULL;
   if (!viv_name)  goto done_update;
 
   if (opt.dryrun)  opt.verbose = 1;
@@ -696,6 +696,7 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
   {
     infile_path = _uvt_PyBytes_StringAsCString(infile_path_obj, 1);
     Py_DECREF(infile_path_obj);
+    infile_path_obj = NULL;
     if (!infile_path)  goto done_update;
 
     SCL_log("UVT viv_name: %s\n", viv_name);
@@ -748,6 +749,7 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
       goto done_update;
     }
     Py_DECREF(request_entry_obj);
+    request_entry_obj = NULL;
 
     SCL_log("UVT request_file_name: %s\n", request_file_name);
     SCL_log("UVT request_file_idx: %d\n", request_file_idx);
@@ -757,6 +759,7 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
     {
       viv_name_out = _uvt_PyBytes_StringAsCString(viv_name_out_obj, 4096);
       Py_DECREF(viv_name_out_obj);
+      viv_name_out_obj = NULL;
       if (!viv_name_out)  goto done_update;
     }
     SCL_log("UVT viv_name_out: %s\n", viv_name_out);
@@ -782,8 +785,10 @@ done_update:
   free(viv_name_out);
   free(infile_path);
   free(request_file_name);
+  Py_XDECREF(viv_name_obj);
   Py_XDECREF(infile_path_obj);
   Py_XDECREF(viv_name_out_obj);
+  Py_XDECREF(request_entry_obj);
 
   if (PyErr_Occurred())  return NULL;
   return PyLong_FromLong(retv);
