@@ -20,20 +20,25 @@
 """
   test_smoketest.py
 """
+import importlib
+import sys
+
 import pytest
 import unvivtool as uvt
 
 @pytest.mark.xfail(not hasattr(uvt, "__version__"),
                    reason="missing attribute __version__")
 def test_has_attribute_version():
+    print(f'importlib.metadata.version("unvivtool")={importlib.metadata.version("unvivtool")}')
+
+    # legacy for fcecodec_blender
     if hasattr(uvt, "__version__"):
         print(f"uvt.__version__={uvt.__version__}")
     else:
         print(f'hasattr(uvt, "__version__")={hasattr(uvt, "__version__")}')
     assert hasattr(uvt, "__version__")
 
-    import sys
-    if sys.version_info.minor >= 13:
+    if sys.version_info.minor >= 14:
         import sysconfig
         print(f'sysconfig.get_config_var("Py_GIL_DISABLED") = {sysconfig.get_config_var("Py_GIL_DISABLED")}')
         print(f'sys._is_gil_enabled() = {sys._is_gil_enabled()}')

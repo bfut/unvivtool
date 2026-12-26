@@ -14,20 +14,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ macos-latest, ubuntu-latest, windows-latest ]
-        python-version: [ "3.14", "3.14t" ]
-        # python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14", "3.14t" ]
+        # https://github.com/actions/runner-images
+        # ubuntu-latest no longer has python 3.9
+        os: [ macos-latest, ubuntu-24.04, windows-latest ]
+        python-version: [ "3.9", "3.15t" ]
+        # python-version: [ "3.9" "3.10", "3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t" ]
 
     name: Python ${{ matrix.python-version }} (${{ matrix.os }})
     steps:
     - name: Checkout
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
-        allow-prereleases: true  # 3.14
         cache: pip
 
     - name: "pip install"
@@ -37,12 +38,27 @@ jobs:
         export SCL_DEBUG=${{ env.SCL_DEBUG }}
         python -m pip install --verbose .
 
+    - name: "abi3audit"
+      if: ${{ !endsWith(matrix.python-version, 't') }}  # don't check free-threaded builds
+      shell: bash
+      timeout-minutes: 1
+      run: |
+        python -m pip install -q abi3audit==0.0.25
+        abi3audit --assume-minimum-abi3 3.9 "$(python -c 'import unvivtool; print(unvivtool.__file__)')"
+
     - name: "Print unvivtool.__version__, help"
       shell: bash
       run: |
         echo "import unvivtool; print(f'unvivtool.__version__={unvivtool.__version__}')" > print_version.py; cat print_version.py
         python -c "import subprocess; import sys; ret = subprocess.run([ sys.executable, 'print_version.py' ]); print('Exit code', ret.returncode); sys.exit(0)"
         python -c "import unvivtool; help(unvivtool)"
+
+    - name: "pip install memray"
+      if: matrix.os != 'windows-latest'
+      shell: bash
+      timeout-minutes: 1
+      run: |
+        python -m pip install -q memray
 
     - name: "pytest test_smoketest"
       shell: bash

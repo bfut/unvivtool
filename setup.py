@@ -39,17 +39,15 @@ print(f"VERSION_INFO={__version__}")
 
 long_description = (SCRIPT_PATH / "./python/README.md").read_text(encoding="utf-8")
 
-if sys.version_info.minor < 14 or sysconfig.get_config_var("Py_GIL_DISABLED") != 1 or sys._is_gil_enabled() == True:
-    os.environ["PYMEM_MALLOC"] = ""
-elif sys.version_info.minor >= 14:
-    if sysconfig.get_config_var("Py_GIL_DISABLED") == 1 and sys._is_gil_enabled() == False:
-        print(f'sysconfig.get_config_var("Py_GIL_DISABLED") = {sysconfig.get_config_var("Py_GIL_DISABLED")}')
-        print(f'sys._is_gil_enabled() = {sys._is_gil_enabled()}')
+if sys.version_info.minor >= 14:
+    is_free_threaded = bool(sysconfig.get_config_var("Py_GIL_DISABLED") and sys._is_gil_enabled() == False)
+else:
+    is_free_threaded = False
+if is_free_threaded:
+    print(f'sysconfig.get_config_var("Py_GIL_DISABLED") = {sysconfig.get_config_var("Py_GIL_DISABLED")}')
+    print(f'sys._is_gil_enabled() = {sys._is_gil_enabled()}')
 
 extra_compile_args = []
-if "PYMEM_MALLOC" in os.environ:
-    print(f'PYMEM_MALLOC={os.environ["PYMEM_MALLOC"]}')
-    extra_compile_args += [ "-DPYMEM_MALLOC" ]
 if platform.system() == "Windows":
     extra_compile_args += [
         # debug
@@ -128,7 +126,7 @@ else:
             ("-fstack-protector-strong"),
             # ("-mcet"), ("-fcf-protection"),  # (x86 only)
             ("-Werror=format-security"),
-            ("-Werror=implicit-function-declaration"),
+            ("-Werror=implicit-function-declaration"),  # C only
             # ("-Wl,-z,defs"),
             # ("-Wl,-z,now"),
             # ("-Wl,-z,relro"),
@@ -149,6 +147,8 @@ define_macros = [
     ("VERSION_INFO", __version__),
     # ("SCL_DEBUG", os.environ.get("SCL_DEBUG", 0)),  # 0 if key not set
 ]
+if not is_free_threaded:
+    define_macros += [("Py_LIMITED_API", "0x03090000")]
 # extra_compile_args += [("-DUVTUTF8")]  # defined in unvivtoolmodule.c
 # print(f'UVTUTF8={os.environ.get("UVTUTF8", "")}')
 print(f'SCL_DEBUG={os.environ.get("SCL_DEBUG", "")}')
@@ -160,6 +160,7 @@ ext_modules = [
         sources=sorted(["./python/unvivtoolmodule.c"]),
         define_macros=define_macros,
         extra_compile_args=extra_compile_args,
+        py_limited_api=not is_free_threaded
     )
 ]
 
@@ -173,7 +174,7 @@ setuptools.setup(
     long_description=long_description,
     long_description_content_type="text/markdown",
     ext_modules=ext_modules,
-    python_requires=">=3.10",
+    python_requires=">=3.9",
     # extras_require={"test": "pytest"},
     # Currently, build_ext only provides an optional "highest supported C++
     # level" feature, but in the future it may provide more features.
