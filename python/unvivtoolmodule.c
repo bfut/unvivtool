@@ -98,6 +98,24 @@ int _uvt_PyDict_set_steal(PyObject *dict, const char *key, PyObject *val)
   return rc;
 }
 
+/* Returns 0 if OK, -1 with an exception set. */
+static int uvt_check_path(PyObject *path)
+{
+  const char *s = PyBytes_AsString(path);
+  if (!s) return -1;
+#ifdef _WIN32
+  for (; *s; ++s)
+  {
+    if ((unsigned char)*s > 0x7F)
+    {
+      PyErr_SetString(PyExc_ValueError, "non-ASCII paths are not supported on Windows");
+      return -1;
+    }
+  }
+#endif
+  return 0;
+}
+
 /* data analysis ---------------------------------------------------------------------------------------------------- */
 
 /* Returns Python dictionary with UVT_Directory and list of valid or all filenames. */
@@ -628,16 +646,13 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
 {
   (void)self;
   int retv = 0;
-
   char *viv_name = NULL;
-  PyObject *viv_name_obj;
+  PyObject *viv_name_obj = NULL;
   char *infile_path = NULL;
-  PyObject *infile_path_obj;
-
+  PyObject *infile_path_obj = NULL;
   int request_file_idx = 0;
   char *request_file_name = NULL;
   PyObject *request_entry_obj = NULL;
-
   char *viv_name_out = NULL;
   PyObject *viv_name_out_obj = NULL;
   UVT_UnvivVivOpt opt;
@@ -645,6 +660,7 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
                                     "outpath",
                                     "insert", "replace_filename",
                                     "dry", "verbose", "direnlen", "fnhex", "faithful", "alignfofs", NULL };
+
   memset(&opt, 0, sizeof(opt));
 
   if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O&O&O|$O&ipppippi:viv",
@@ -659,6 +675,13 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
                                    &opt.faithfulencode, &opt.alignfofs))
   {
     return NULL;
+  }
+
+  if (uvt_check_path(viv_name_obj) < 0 ||
+      uvt_check_path(infile_path_obj) < 0 ||
+      (viv_name_out_obj && uvt_check_path(viv_name_out_obj) < 0))
+  {
+    goto done_update;
   }
 
   viv_name = _uvt_PyBytes_StringAsCString(viv_name_obj, 4096);
@@ -756,6 +779,9 @@ done_update:
   free(viv_name_out);
   free(infile_path);
   free(request_file_name);
+  Py_XDECREF(viv_name_obj);
+  Py_XDECREF(infile_path_obj);
+  Py_XDECREF(viv_name_out_obj);
 
   if (PyErr_Occurred())  return NULL;
   return PyLong_FromLong(retv);
