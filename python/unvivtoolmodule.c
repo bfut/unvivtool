@@ -468,10 +468,13 @@ PyObject *unviv(PyObject *self, PyObject *args, PyObject *kwargs)
   retv = LIBNFSVIV_Unviv(viv_name, outpath, request_file_idx, request_file_name, &opt);
   // Py_END_ALLOW_THREADS
 
-  if (retv != 1)
-    PyErr_SetString(PyExc_RuntimeError, "Decoder failed");
-  else if (opt.verbose)
-    PySys_WriteStdout("Decoder successful.\n");
+  if (opt.verbose)
+  {
+    if (retv == 1)
+      PySys_WriteStdout("Decoder successful.\n");
+    else
+      PySys_WriteStdout("Decoder failed.\n");
+  }
 
 done_unviv:
   free(outpath);
@@ -600,10 +603,13 @@ PyObject *viv(PyObject *self, PyObject *args, PyObject *kwargs)
   retv = LIBNFSVIV_Viv(viv_name, infiles_paths, count_infiles, &opt);
   // Py_END_ALLOW_THREADS
 
-  if (retv != 1)
-    PyErr_SetString(PyExc_RuntimeError, "Encoder failed");
-  else if (opt.verbose)
-    PySys_WriteStdout("Encoder successful.\n");
+  if (opt.verbose)
+  {
+    if (retv == 1)
+      PySys_WriteStdout("Encoder successful.\n");
+    else
+      PySys_WriteStdout("Encoder failed.\n");
+  }
 
 done_viv:
   free(pool);
@@ -658,6 +664,8 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
   viv_name = _uvt_PyBytes_StringAsCString(viv_name_obj, 4096);
   Py_DECREF(viv_name_obj);
   if (!viv_name)  goto done_update;
+
+  if (opt.dryrun)  opt.verbose = 1;
 
   {
     infile_path = _uvt_PyBytes_StringAsCString(infile_path_obj, 1);
@@ -734,10 +742,13 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
                             infile_path,
                             &opt);
 
-    if (retv == 1)
-      PySys_WriteStdout("Update successful.\n");
-    else
-      PySys_WriteStdout("Update failed.\n");
+    if (opt.verbose)
+    {
+      if (retv == 1)
+        PySys_WriteStdout("Update successful.\n");
+      else
+        PySys_WriteStdout("Update failed.\n");
+    }
   }
 
 done_update:

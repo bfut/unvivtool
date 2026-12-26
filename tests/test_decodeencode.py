@@ -99,9 +99,9 @@ def test_decode8():
 
 def test_decode9():
     print('Test9: uvt.unviv(invivfile, outdir, keyword="ß二")'.encode())
-    print("Expected result: cannot find requested file, RuntimeError: Decoder failed")
-    with pytest.raises(RuntimeError, match="Decoder failed"):
-        uvt.unviv(invivfile, outdir, filename="ß二", verbose=1)
+    print("Expected result: cannot find requested file, return 1")
+    retv = uvt.unviv(invivfile, outdir, filename="ß二", verbose=1)
+    assert retv == 1
 
 def test_decode10():
     print('Test10: uvt.unviv("öäü", None)')
@@ -120,6 +120,7 @@ def test_decode11():
         assert False
     except TypeError as e:
         print("TypeError:", e)
+
 
 def test_encode1():
     vivfile = script_path / ".out/car_out_encode1.viv"
@@ -149,7 +150,6 @@ def test_encode2():
     # print(viv_info)
     assert viv_info.get("format") == "BIGF" and viv_info.get("count_dir_entries") == viv_info.get("count_dir_entries_true")
     assert viv_info.get("count_dir_entries") == len(infiles) - 1
-
 
 def test_encode3():
     print("Test3: infiles = []")
