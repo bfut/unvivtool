@@ -29,7 +29,6 @@ jobs:
       uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
-        allow-prereleases: true  # 3.16
         cache: pip
 
     - name: "pip install"
