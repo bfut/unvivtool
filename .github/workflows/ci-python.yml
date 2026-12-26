@@ -45,7 +45,7 @@ jobs:
         python -m pip install -q abi3audit==0.0.25
         abi3audit --assume-minimum-abi3 3.9 "$(python -c 'import unvivtool; print(unvivtool.__file__)')"
 
-    - name: "Print unvivtool.__version__, help"
+    - name: "Print unvivtool version, help"
       shell: bash
       run: |
         echo "import importlib.metadata; print(f\"unvivtool version: {importlib.metadata.version('unvivtool')}\")" > print_version.py

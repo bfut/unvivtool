@@ -38,8 +38,7 @@ jobs:
           output-dir:  "./wheelhouse"
           config-file: "./pyproject.toml"
 
-      # fail unless stable abi
-      - name: Check abi3 tags
+      - name: Require abi3 tags
         if: matrix.lane == 'abi3'
         shell: bash
         run: |
