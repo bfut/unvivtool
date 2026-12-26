@@ -175,6 +175,7 @@ setuptools.setup(
     long_description_content_type="text/markdown",
     ext_modules=ext_modules,
     python_requires=">=3.9",
+    options={"bdist_wheel": {"py_limited_api": "cp39"}} if not is_free_threaded else {},
     # extras_require={"test": "pytest"},
     # Currently, build_ext only provides an optional "highest supported C++
     # level" feature, but in the future it may provide more features.

@@ -1,0 +1,3 @@
+include libnfsviv.h
+include python/README.md
+recursive-include include *.h

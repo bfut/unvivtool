@@ -203,7 +203,7 @@ SCL_UNUSED static void (*UVT_printf)(const char *format, ...) = SCL_printf_msg;
 SCL_UNUSED static void (*UVT_fprintf)(FILE *stream, const char *format, ...) = SCL_fprintf_msg;
 #endif
 
-#define UVTVERS "3.14"
+#define UVTVERS "3.15"
 #define UVTCOPYRIGHT "Copyright (C) 2020 and later Benjamin Futasz (GPLv3+)"
 
 #ifdef UVTUTF8  /* optional branch: unviv() utf8-filename support */
