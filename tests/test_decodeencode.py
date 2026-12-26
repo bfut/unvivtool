@@ -221,7 +221,7 @@ def test_encode8():
 def test_encode9():
     vivfile = script_path / ".out/car_out_encode9.viv"
     vivfile.unlink(True)
-    infiles = ( "in/LICENSE", "in/pyproject.toml" )
+    infiles = ( str(script_path / "in/LICENSE"), str(script_path / "in/pyproject.toml") )
     assert isinstance(infiles, tuple)
     for path in infiles:
         assert pathlib.Path(path).is_file()
