@@ -19,6 +19,7 @@ jobs:
     name: Windows (MSVC x86 + x64)
     steps:
     - uses: actions/checkout@v7
+
     - name: Get nodot version
       shell: bash
       run: |
@@ -52,27 +53,27 @@ jobs:
         )
         exit /b 0
 
-      :build_one
-        setlocal
-        set "VS=%~1"
-        set "VCARG=%~2"
-        set "ARCH=%~3"
-        set "OBJDIR=%~4"
+        :build_one
+          setlocal
+          set "VS=%~1"
+          set "VCARG=%~2"
+          set "ARCH=%~3"
+          set "OBJDIR=%~4"
 
-        call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" %VCARG% >nul
-        if errorlevel 1 (
-          echo ERROR: vcvarsall failed for %VCARG%
-          endlocal & exit /b 1
-        )
+          call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" %VCARG% >nul
+          if errorlevel 1 (
+            echo ERROR: vcvarsall failed for %VCARG%
+            endlocal & exit /b 1
+          )
 
-        cl.exe /nologo /utf-8 /O2 /W3 /TC /MT unvivtool.c /Fo"%OBJDIR%\unvivtool.obj" /Fe"unvivtool_%ARCH%.exe" /link /MACHINE:%ARCH%
-        set "RC=%ERRORLEVEL%"
-        if not "%RC%"=="0" (
-          echo ERROR: cl.exe failed for %ARCH% with exit code %RC%
-          endlocal & exit /b %RC%
-        )
+          cl.exe /nologo /utf-8 /O2 /W3 /TC /MT unvivtool.c /Fo"%OBJDIR%\unvivtool.obj" /Fe"unvivtool_%ARCH%.exe" /link /MACHINE:%ARCH%
+          set "RC=%ERRORLEVEL%"
+          if not "%RC%"=="0" (
+            echo ERROR: cl.exe failed for %ARCH% with exit code %RC%
+            endlocal & exit /b %RC%
+          )
 
-        endlocal & exit /b 0
+          endlocal & exit /b 0
 
     - name: Package
       shell: bash
