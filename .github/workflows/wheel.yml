@@ -20,11 +20,8 @@ jobs:
         include:
           - lane: abi3
             build: "cp39-*"
-            enable: ""
-            py_limited_api: "cp39"
           - lane: freethreaded
             build: "cp314t-* cp315t-*"
-            py_limited_api: ""
 
     steps:
       - uses: actions/checkout@v7
@@ -33,14 +30,23 @@ jobs:
         # https://github.com/pypa/cibuildwheel/releases
         uses: pypa/cibuildwheel@v4.4.0
         env:
-          CIBW_ARCHS_WINDOWS: "AMD64 x86"
-          CIBW_ARCHS_LINUX: "x86_64"
+          CIBW_ARCHS_WINDOWS: "AMD64 ARM64"
+          CIBW_ARCHS_LINUX: "x86_64 aarch64"
           CIBW_BUILD: ${{ matrix.build }}
-          CIBW_ENABLE: ${{ matrix.enable }}
         with:
           package-dir: "."
           output-dir:  "./wheelhouse"
           config-file: "./pyproject.toml"
+
+      # fail unless stable abi
+      - name: Check abi3 tags
+        if: matrix.lane == 'abi3'
+        shell: bash
+        run: |
+          ls wheelhouse
+          for f in wheelhouse/*.whl; do
+            [[ "$f" == *-cp39-abi3-* ]] || { echo "bad tag: $f"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v7
         with:
@@ -56,16 +62,6 @@ jobs:
       with:
         fetch-depth: 0  # Optional, use if you use setuptools_scm
         fetch-tags: true  # Optional, use if you use setuptools_scm
-
-    # fail unless stable abi
-    - name: Check abi3 tags
-      if: matrix.lane == 'abi3'
-      shell: bash
-      run: |
-        ls wheelhouse
-        for f in wheelhouse/*.whl; do
-          [[ "$f" == *-cp39-abi3-* ]] || { echo "bad tag: $f"; exit 1; }
-        done
 
     - name: Build SDist
       run: pipx run build
