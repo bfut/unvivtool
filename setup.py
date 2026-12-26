@@ -126,7 +126,7 @@ else:
             ("-fstack-protector-strong"),
             # ("-mcet"), ("-fcf-protection"),  # (x86 only)
             ("-Werror=format-security"),
-            ("-Werror=implicit-function-declaration"),
+            ("-Werror=implicit-function-declaration"),  # C only
             # ("-Wl,-z,defs"),
             # ("-Wl,-z,now"),
             # ("-Wl,-z,relro"),
@@ -159,8 +159,8 @@ ext_modules = [
         name="unvivtool",
         sources=sorted(["./python/unvivtoolmodule.c"]),
         define_macros=define_macros,
-        py_limited_api=not is_free_threaded,
         extra_compile_args=extra_compile_args,
+        py_limited_api=not is_free_threaded
     )
 ]
 
