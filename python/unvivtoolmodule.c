@@ -98,12 +98,12 @@ int _uvt_PyDict_set_steal(PyObject *dict, const char *key, PyObject *val)
   return rc;
 }
 
+#ifdef _WIN32
 /* Returns 0 if OK, -1 with an exception set. */
 static int uvt_check_path(PyObject *path)
 {
   const char *s = PyBytes_AsString(path);
   if (!s) return -1;
-#ifdef _WIN32
   for (; *s; ++s)
   {
     if ((unsigned char)*s > 0x7F)
@@ -112,9 +112,9 @@ static int uvt_check_path(PyObject *path)
       return -1;
     }
   }
-#endif
   return 0;
 }
+#endif
 
 /* data analysis ---------------------------------------------------------------------------------------------------- */
 
@@ -677,12 +677,15 @@ PyObject *update(PyObject *self, PyObject *args, PyObject *kwargs)
     return NULL;
   }
 
+#ifdef _WIN32  /* hotfix */
   if (uvt_check_path(viv_name_obj) < 0 ||
       uvt_check_path(infile_path_obj) < 0 ||
       (viv_name_out_obj && uvt_check_path(viv_name_out_obj) < 0))
   {
+    Py_XDECREF(viv_name_obj);
     goto done_update;
   }
+#endif
 
   viv_name = _uvt_PyBytes_StringAsCString(viv_name_obj, 4096);
   Py_DECREF(viv_name_obj);
@@ -779,7 +782,6 @@ done_update:
   free(viv_name_out);
   free(infile_path);
   free(request_file_name);
-  Py_XDECREF(viv_name_obj);
   Py_XDECREF(infile_path_obj);
   Py_XDECREF(viv_name_out_obj);
 
