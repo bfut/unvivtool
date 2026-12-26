@@ -204,7 +204,7 @@ int main(int argc, char **argv)
     }
     else if (viv_name_ptr && LIBNFSVIV_IsFile(viv_name) && !LIBNFSVIV_IsDir(viv_name))  /* encoder */
     {
-      if (!LIBNFSVIV_memccpy(viv_name_ptr, ".viv", '\0', sizeof(".viv")))
+      if (!LIBNFSVIV_memccpy(viv_name_ptr - 1, ".viv", '\0', sizeof(".viv")))
       {
         fprintf(stderr, "unvivtool: Cannot append extension '.viv' to '%s'\n", viv_name);
         retv = -1;
@@ -239,6 +239,7 @@ int main(int argc, char **argv)
       if (argv[i][0] != '-' && LIBNFSVIV_memccpy(viv_name, argv[i], '\0', sizeof(viv_name)))  /* look for viv_name in args, skipping options */
         break;
     }
+    if (i == argc)  viv_name[0] = '\0';  /* nothing usable found */
     if (viv_name[0] == '\0')  { Usage(); retv = -1; }
 
     /* Decode: get output directory */
@@ -357,7 +358,7 @@ int main(int argc, char **argv)
 
   /** Decoder
   */
-  if (retv == 0 && out_dir)
+  if (retv == 0 && out_dir)  /* drag-and-drop VIV or 'd' */
   {
     opt.filenameshex = LIBNFSVIV_Fix_opt_filenameshex(opt.filenameshex, opt.direnlenfixed);
     if (!LIBNFSVIV_Unviv(viv_name, out_dir, request_file_idx, request_file_name, &opt))
@@ -375,7 +376,7 @@ int main(int argc, char **argv)
   {
     /** Encoder
     */
-    if (argv[1][0] == 'e')
+    if (strlen(argv[1]) > 1 || argv[1][0] == 'e')  /* drag-and-drop non-VIV or 'e' */
     {
       opt.filenameshex = LIBNFSVIV_Fix_opt_filenameshex(opt.filenameshex, opt.direnlenfixed);
       if (!LIBNFSVIV_Viv(viv_name, infiles_paths, count_infiles, &opt))
@@ -389,6 +390,7 @@ int main(int argc, char **argv)
 
     /** Updater
     */
+    else if (argv[1][0] == 'r' && count_infiles < 1)  { Usage(); retv = -1; }
     else if (argv[1][0] == 'r')  /* replace */
     {
       char *request_file_name_ptr;

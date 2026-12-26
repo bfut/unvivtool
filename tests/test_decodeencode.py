@@ -121,6 +121,7 @@ def test_decode11():
     except TypeError as e:
         print("TypeError:", e)
 
+
 def test_encode1():
     vivfile = script_path / ".out/car_out_encode1.viv"
     vivfile.unlink(True)
@@ -149,7 +150,6 @@ def test_encode2():
     # print(viv_info)
     assert viv_info.get("format") == "BIGF" and viv_info.get("count_dir_entries") == viv_info.get("count_dir_entries_true")
     assert viv_info.get("count_dir_entries") == len(infiles) - 1
-
 
 def test_encode3():
     print("Test3: infiles = []")
