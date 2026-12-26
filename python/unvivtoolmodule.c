@@ -582,9 +582,9 @@ PyObject *viv(PyObject *self, PyObject *args, PyObject *kwargs)
   }
   infiles_paths[count_infiles] = NULL;
 
-  Py_BEGIN_ALLOW_THREADS
+  // Py_BEGIN_ALLOW_THREADS
   retv = LIBNFSVIV_Viv(viv_name, infiles_paths, count_infiles, &opt);
-  Py_END_ALLOW_THREADS
+  // Py_END_ALLOW_THREADS
 
   if (retv != 1)
     PyErr_SetString(PyExc_RuntimeError, "Encoder failed");
@@ -748,8 +748,6 @@ PyDoc_STRVAR(
   "unviv() -- decode and extract archive\n"
   "update() -- replace file in archive\n"
   "viv() -- encode files in new archive\n"
-  "\n"
-  "unvivtool " UVTVERS " " UVTCOPYRIGHT "\n"
 );
 
 PyDoc_STRVAR(

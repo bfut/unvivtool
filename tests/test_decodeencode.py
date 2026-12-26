@@ -167,12 +167,8 @@ def test_encode4():
     infiles = []
     infiles = [infiles, infiles]
     assert isinstance(infiles, list)
-    try:
-        uvt.viv(vivfile, infiles)
-        assert False
-    except TypeError as e:
-        print("TypeError:", e)
-        assert str(e) == "expected list of str"
+    with pytest.raises(TypeError, match="os.PathLike"):
+        uvt.viv(vivfile, [[], []])
     assert not vivfile.exists()
 
 @pytest.mark.xfail(sys.platform.startswith("win"),
@@ -227,24 +223,17 @@ def test_encode9():
     vivfile.unlink(True)
     infiles = ( "in/LICENSE", "in/pyproject.toml" )
     assert isinstance(infiles, tuple)
-    try:
-        uvt.viv(vivfile, infiles)
-        assert False
-    except TypeError as e:
-        print("TypeError:", e)
-        assert str(e) == "expected list"
-    assert not vivfile.exists()
+    for path in infiles:
+        assert pathlib.Path(path).is_file()
+    retv = uvt.viv(vivfile, infiles, verbose=True)
+    assert retv == 1 and vivfile.exists() and vivfile.stat().st_size > 16
 
 def test_encode10():
     vivfile = script_path / ".out/car_out_encode10.viv"
     vivfile.unlink(True)
     infiles = None
-    try:
-        uvt.viv(vivfile, infiles)
-        assert False
-    except TypeError as e:
-        print("TypeError:", e)
-        assert str(e) == "expected list"
+    with pytest.raises(TypeError, match="not iterable"):
+        uvt.viv(vivfile, None)
     assert not vivfile.exists()
 
 def test_encode11():
